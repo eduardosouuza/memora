@@ -15,7 +15,10 @@
 ## Entregue
 Monorepo pnpm/turbo; contratos Zod; config validada (NODE_ENV padrão production; HS256 só dev/test); API NestJS (health, JWT, capturas, upload-url, complete com HEAD, delete com S3, memórias, assistente extrativo); worker BullMQ (fila só com IDs, idempotente por captureId, verifica SHA-256/tamanho); migrações com FKs compostas por usuário, consentimento ligado a versão de política, sources/devices/action_requests/deletion_jobs, encryption_key_ref, evidence.source_id, MemoryType com fact/decision; shell Expo pt-BR (tela de health); CI; ADRs 0001–0005; docs/api.
 
+- **MEM-006 (F1)**: busca híbrida tenant-scoped em `@memora/database` (`PostgresHybridSearch`): FTS pt-BR (termos em OR, `content_tsv`) + pgvector (cosseno, HNSW), filtro obrigatório por `user_id` e datas nos dois caminhos, fusão RRF (k=60), deduplicação por id/conteúdo, resposta com citações (`source_id`/sessão/segmento) ou `no_evidence` explícito. Migração `0004_hybrid_search`. Testes de vazamento A↔B nos caminhos lexical, vetorial e fusão (integração com Postgres 17 + pgvector 0.8 local). Embeddings injetáveis (`EmbeddingProvider`); nos testes, provedor de hashing apenas para teste. Ainda **não exposta** na API (A04).
+
 ## Pendente / não verificado
+- MEM-006: integração na API/assistente, provedor real de embeddings e job de indexação (`indexMemory`), limiares calibrados com evals pt-BR, reranking.
 - CI do GitHub não executado (repo remoto não criado — aguarda aprovação do usuário).
 - App mobile **não testado em iOS/Android** (apenas typecheck/testes unitários); sem login nem captura de áudio no app.
 - RLS no Postgres não habilitado (isolamento por FKs compostas + filtros no repositório).
