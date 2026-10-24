@@ -35,3 +35,9 @@ Monorepo pnpm/turbo; contratos Zod; config validada (NODE_ENV padrão production
 - Funcional (somente mock, validado por testes unitários): interfaces `SttProvider`/`LlmProvider`/`EmbeddingProvider` em `packages/ai`, `createAiProviders(env)` (mock proibido em produção), `MockLlmProvider` e `MockEmbeddingProvider` determinísticos, prompt `extraction` v1 com transcrição delimitada por nonce, `extractStructured` + grounding (descarta itens sem fonte literal, zera pessoas/datas não ditas), `AiError` classificado, `backoffDelayMs`, `BudgetGuard` por job.
 - Contratos `extraction.v1` (tarefa/fato/decisão com `source` e `confidence`) em `packages/contracts`.
 - Pendente: providers reais; integração no worker (etapas BullMQ, `ai_runs`, embeddings persistidos — exige migração); cotas por usuário em `usage_events`; resolvedor determinístico de datas; dataset/runner de avaliação.
+
+## MEM-007 — Design system e especificação de telas F1 (branch `feat/mem-007`, não mergeado)
+- `packages/ui` (@memora/ui): tokens (cores claro/escuro com contraste AA testado, incl. `recording`), tipografia com fontScale, espaçamento, raios, elevação, motion com reduce motion; ThemeProvider; componentes base + `RecordingIndicator` (só com estado real do gravador).
+- `docs/design/design-system.md` (movido de `docs/design-system.md`): tokens, regras de a11y e especificação das telas F1 com estados vazio/carregando/erro/offline/sucesso.
+- Verificado: `pnpm lint` 8/8, `pnpm typecheck` 12/12, `pnpm test` 12/12 (ui 66).
+- Pendente: testes de render/a11y dos componentes, validação VoiceOver/TalkBack em aparelho, integração com `apps/mobile`, textos de consentimento com jurídico.

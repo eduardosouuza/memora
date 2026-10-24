@@ -24,6 +24,9 @@ export interface ColorTokens {
   overlay: string;
   offlineBackground: string;
   offlineText: string;
+  /** Indicador de gravação ativa (vermelho), sempre acompanhado de texto/ícone. */
+  recording: string;
+  textOnRecording: string;
 }
 
 export const palette = {
@@ -50,6 +53,8 @@ export const palette = {
     overlay: '#000000',
     offlineBackground: '#2B2F38',
     offlineText: '#FFFFFF',
+    recording: '#C62828',
+    textOnRecording: '#FFFFFF',
   },
   dark: {
     background: '#0F1115',
@@ -74,6 +79,8 @@ export const palette = {
     overlay: '#000000',
     offlineBackground: '#E4E6EA',
     offlineText: '#14171F',
+    recording: '#FF8A80',
+    textOnRecording: '#0F1115',
   },
 } as const satisfies Record<ColorScheme, ColorTokens>;
 
@@ -105,4 +112,7 @@ export const contrastPairs: ReadonlyArray<{ fg: keyof ColorTokens; bg: keyof Col
   { fg: 'borderStrong', bg: 'surface', min: 'uiComponent' },
   { fg: 'focus', bg: 'background', min: 'uiComponent' },
   { fg: 'primary', bg: 'surfaceElevated', min: 'uiComponent' },
+  { fg: 'textOnRecording', bg: 'recording', min: 'normalText' },
+  { fg: 'recording', bg: 'background', min: 'uiComponent' },
+  { fg: 'recording', bg: 'surface', min: 'uiComponent' },
 ];
