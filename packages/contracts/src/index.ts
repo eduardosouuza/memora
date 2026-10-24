@@ -117,3 +117,4 @@ export type AssistantAnswer = z.infer<typeof AssistantAnswer>;
 export const ProcessCaptureJob = z.object({ captureId: Uuid, userId: z.string().min(1).max(200) }).strict();
 export type ProcessCaptureJob = z.infer<typeof ProcessCaptureJob>;
 export const PROCESS_CAPTURE_QUEUE = 'capture-processing';
+export * from './extraction';

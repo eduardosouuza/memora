@@ -26,3 +26,9 @@ Monorepo pnpm/turbo; contratos Zod; config validada (NODE_ENV padrão production
 - SSE/KMS no S3 não validado (RustFS local); checksum verificado só no worker.
 - s3-init via container falhou (timeout de rede container→container no ambiente); substituído por `pnpm s3:init` no host.
 - AWS SDK avisa que exigirá Node ≥22 a partir de 2027.
+
+## MEM-003 — Adaptadores de IA e contratos de extração (branch `feat/mem-003`, não mergeado)
+
+- Funcional (somente mock, validado por testes unitários): interfaces `SttProvider`/`LlmProvider`/`EmbeddingProvider` em `packages/ai`, `createAiProviders(env)` (mock proibido em produção), `MockLlmProvider` e `MockEmbeddingProvider` determinísticos, prompt `extraction` v1 com transcrição delimitada por nonce, `extractStructured` + grounding (descarta itens sem fonte literal, zera pessoas/datas não ditas), `AiError` classificado, `backoffDelayMs`, `BudgetGuard` por job.
+- Contratos `extraction.v1` (tarefa/fato/decisão com `source` e `confidence`) em `packages/contracts`.
+- Pendente: providers reais; integração no worker (etapas BullMQ, `ai_runs`, embeddings persistidos — exige migração); cotas por usuário em `usage_events`; resolvedor determinístico de datas; dataset/runner de avaliação.
