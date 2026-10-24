@@ -1,0 +1,28 @@
+# IMPLEMENTATION_STATUS — Fase F0 (atualizado 2026-10-24)
+
+## Verificado localmente (Node 20.19, pnpm 10.34.6, Docker 26)
+| Comando | Resultado |
+|---|---|
+| pnpm install | ✅ |
+| pnpm lint | ✅ 8/8 |
+| pnpm typecheck | ✅ 12/12 |
+| pnpm test | ✅ (config 5, contracts 5, ai 3, database 4 c/ Postgres real, api 4 e2e, worker 2, mobile 3, ui 59) |
+| pnpm build | ✅ 6/6 |
+| docker compose (postgres+pgvector, redis c/ senha, RustFS) | ✅ portas só em 127.0.0.1 |
+| pnpm db:migrate (0001–0003, com down) | ✅ |
+| pnpm smoke (API+worker+BullMQ+S3 reais) | ✅ SMOKE PASSED: upload assinado, checksum, processamento mock, consulta com citação, isolamento entre usuários, exclusão com remoção do objeto S3 |
+
+## Entregue
+Monorepo pnpm/turbo; contratos Zod; config validada (NODE_ENV padrão production; HS256 só dev/test); API NestJS (health, JWT, capturas, upload-url, complete com HEAD, delete com S3, memórias, assistente extrativo); worker BullMQ (fila só com IDs, idempotente por captureId, verifica SHA-256/tamanho); migrações com FKs compostas por usuário, consentimento ligado a versão de política, sources/devices/action_requests/deletion_jobs, encryption_key_ref, evidence.source_id, MemoryType com fact/decision; shell Expo pt-BR (tela de health); CI; ADRs 0001–0005; docs/api.
+
+## Pendente / não verificado
+- CI do GitHub não executado (repo remoto não criado — aguarda aprovação do usuário).
+- App mobile **não testado em iOS/Android** (apenas typecheck/testes unitários); sem login nem captura de áudio no app.
+- RLS no Postgres não habilitado (isolamento por FKs compostas + filtros no repositório).
+- Policy engine; scrubbing de PII em logs; criptografia de push tokens; escolha do provedor de auth (OIDC).
+- STT/LLM/embeddings reais (adaptadores conforme docs/ai/adapters-design.md); embeddings não gerados.
+- sources/devices/action_requests/deletion_jobs: só tabelas; evidence.source_id não populado.
+- Export de dados e exclusão de conta; rate limiting; OpenAPI gerado.
+- SSE/KMS no S3 não validado (RustFS local); checksum verificado só no worker.
+- s3-init via container falhou (timeout de rede container→container no ambiente); substituído por `pnpm s3:init` no host.
+- AWS SDK avisa que exigirá Node ≥22 a partir de 2027.

@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "Memora",
+    "slug": "memora",
+    "scheme": "memora",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "plugins": ["expo-router"],
+    "ios": { "bundleIdentifier": "app.memora.dev", "supportsTablet": false },
+    "android": { "package": "app.memora.dev" }
+  }
+}
