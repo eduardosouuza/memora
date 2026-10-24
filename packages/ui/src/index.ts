@@ -11,3 +11,5 @@ export * from './components/OfflineBanner';
 export * from './components/Toast';
 export * from './components/Toggle';
 export * from './components/ConfirmDialog';
+export * from './components/RecordingIndicator';
+export * from './utils/time';
