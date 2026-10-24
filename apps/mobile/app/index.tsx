@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
+import { Link } from 'expo-router';
 import { fetchHealth, type HealthState } from '../src/api';
 import { ptBR } from '../src/i18n';
 
@@ -31,6 +32,11 @@ export default function Home() {
           <Text style={styles.buttonText}>{ptBR.retry}</Text>
         </Pressable>
       ) : null}
+      <Link href="/capture" asChild>
+        <Pressable accessibilityRole="button" style={styles.button}>
+          <Text style={styles.buttonText}>{ptBR.openCapture}</Text>
+        </Pressable>
+      </Link>
       <Text style={[styles.notice, fg]}>{ptBR.notice}</Text>
     </View>
   );

@@ -6,7 +6,7 @@ Todas as rotas exceto health exigem `Authorization: Bearer <JWT>`. Erros: `{ err
 | GET | /v1/health | status de database/redis/fila/storage (público) |
 | GET | /v1/me | usuário do token |
 | POST | /v1/captures | `{ source, locale, consentAcknowledged: true, consentPolicyVersion }` → captura + consentimento |
-| POST | /v1/captures/:id/upload-url | `{ mimeType, sizeBytes, sha256 }` → URL PUT assinada (5 min), chave derivada no servidor |
+| POST | /v1/captures/:id/upload-url | `{ mime, sizeBytes, checksumSha256 }` → URL PUT assinada (5 min), chave derivada no servidor |
 | POST | /v1/captures/:id/complete | `{}` → verifica objeto (HEAD/tamanho), enfileira; 202 |
 | GET | /v1/captures/:id | status |
 | DELETE | /v1/captures/:id | remove objeto S3 e registros derivados; audita |

@@ -15,9 +15,14 @@
 ## Entregue
 Monorepo pnpm/turbo; contratos Zod; config validada (NODE_ENV padrão production; HS256 só dev/test); API NestJS (health, JWT, capturas, upload-url, complete com HEAD, delete com S3, memórias, assistente extrativo); worker BullMQ (fila só com IDs, idempotente por captureId, verifica SHA-256/tamanho); migrações com FKs compostas por usuário, consentimento ligado a versão de política, sources/devices/action_requests/deletion_jobs, encryption_key_ref, evidence.source_id, MemoryType com fact/decision; shell Expo pt-BR (tela de health); CI; ADRs 0001–0005; docs/api.
 
+## MEM-004 (F1) — captura de áudio no mobile (A03, branch feat/mem-004)
+Verificado localmente: `pnpm lint` ✅ 8/8, `pnpm typecheck` ✅ 12/12, `pnpm test` ✅ (mobile 25 testes: máquina de estados da sessão, limite 60 min, fila de upload com backoff/offline/reinício/401/4xx, cliente da API), `expo export` android+ios ✅, `expo prebuild` ✅ (manifest/Info.plist inspecionados e descartados).
+Entregue: tela `Capturar` (expo-audio) com consentimento a terceiros por sessão, indicador contínuo com timer, pausa/retomada/parar, aviso aos 55 min e parada automática aos 60 min, permissões negada/bloqueada (Abrir Ajustes), sem gravação em segundo plano (pausa ao sair do app); fila persistente create → upload-url → PUT → complete. Ver ADR 0007.
+**Não testado em iOS/Android reais.** Upload ponta a ponta pelo app não executado (app ainda sem login → fila fica "aguardando login").
+
 ## Pendente / não verificado
 - CI do GitHub não executado (repo remoto não criado — aguarda aprovação do usuário).
-- App mobile **não testado em iOS/Android** (apenas typecheck/testes unitários); sem login nem captura de áudio no app.
+- App mobile **não testado em iOS/Android** (apenas typecheck/testes unitários); sem login no app; captura de áudio (MEM-004) só validada por testes unitários/build.
 - RLS no Postgres não habilitado (isolamento por FKs compostas + filtros no repositório).
 - Policy engine; scrubbing de PII em logs; criptografia de push tokens; escolha do provedor de auth (OIDC).
 - STT/LLM/embeddings reais (adaptadores conforme docs/ai/adapters-design.md); embeddings não gerados.
