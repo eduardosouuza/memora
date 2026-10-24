@@ -38,3 +38,10 @@ Monorepo pnpm/turbo; contratos Zod; config validada (NODE_ENV padrão production
 - `docs/design/design-system.md` (movido de `docs/design-system.md`): tokens, regras de a11y e especificação das telas F1 com estados vazio/carregando/erro/offline/sucesso.
 - Verificado: `pnpm lint` 8/8, `pnpm typecheck` 12/12, `pnpm test` 12/12 (ui 66).
 - Pendente: testes de render/a11y dos componentes, validação VoiceOver/TalkBack em aparelho, integração com `apps/mobile`, textos de consentimento com jurídico.
+
+## MEM-007b — Testes de UI e ADR 0006 no design system (branch `feat/mem-007-ui-tests`, base `feat/mem-007`, não mergeado)
+- `@memora/ui`: 26 testes de renderização/a11y (jest-expo 58 + @testing-library/react-native 14) além dos 66 de tokens (vitest). devDeps alinhadas ao app (react 19.3.0, react-native 0.88.0, expo ~58) para evitar React duplicado.
+- Correções de a11y encontradas pelos testes: alerta do Toast movido para elemento acessível; Toast aparece sem animação com reduce motion; ConfirmDialog anuncia título/descrição ao abrir.
+- `docs/design/design-system.md` reflete o ADR 0006 (aviso a terceiros em toda sessão, "fonte excluída", fila offline básica F1, voz só F2, demais itens).
+- Verificado: `pnpm lint` 8/8, `pnpm typecheck` 12/12, `pnpm test` 12/12.
+- Pendente: validação com VoiceOver/TalkBack em aparelho real; integração com `apps/mobile`.

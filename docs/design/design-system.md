@@ -2,7 +2,7 @@
 
 > Base: `MEMORA_PROJECT.md` §10/§11/§12/§15 e `docs/product/personas-e-jornadas.md` (P1–P7, J1/J3/J4/J5). Especifica **UI**; nada aqui afirma que a funcionalidade existe. Hoje (F0) o processamento é *mock* e `apps/mobile` ainda não usa este pacote.
 
-Pacote: `packages/ui`. Alvo: React Native + Expo (iOS/Android). Status: componentes base com **typecheck, lint e testes de tokens**; ainda **não validados em dispositivo real nem com VoiceOver/TalkBack** (ver Pendências).
+Pacote: `packages/ui`. Alvo: React Native + Expo (iOS/Android). Status: componentes base com **typecheck, lint, testes de tokens (vitest) e testes de renderização/acessibilidade (jest-expo + Testing Library)**; ainda **não validados em dispositivo real nem com VoiceOver/TalkBack** (ver Pendências).
 
 ## Uso
 
@@ -59,10 +59,21 @@ Toda tela que carrega dados deve tratar **os cinco estados** explicitamente, nes
 4. **Offline** → `OfflineBanner` via `Screen banner`, sem bloquear dados em cache; ações que exigem rede ficam desabilitadas com explicação.
 5. **Sucesso** → `Toast` (ação leve, com “Desfazer” quando possível) ou `SuccessState` (fim de fluxo).
 
+### Decisões de produto aplicadas (ADR 0006, provisórias)
+
+| # | Decisão | Efeito na UI |
+|---|---|---|
+| 1 | Aviso a terceiros em toda sessão | Etapa obrigatória antes de cada gravação na Captura |
+| 3 | Tarefa com fonte apagada é mantida como "fonte excluída" | Rótulo textual em Tarefas; `ConfirmDialog` de exclusão informa isso |
+| 7 | Fila offline básica na F1 (capturas) | Estado "Aguardando envio"; nunca descartar áudio |
+| 9 | Pergunta por voz só na F2 | Assistente apenas com campo de texto |
+
+Também refletidas: 18+ (#2), retenção 30 dias/expurgo 35 dias (#5), limites 60 min/200 MB (#6), exportação zip JSON+mídia (#8). Mudança no ADR exige revisar esta seção.
+
 ### Regras transversais das telas F1
 
 - **Dark mode**: toda tela usa apenas tokens de `useTheme().colors`; nenhuma cor literal (exceto sombra). Testar nos dois temas com fonte máxima.
-- **Offline**: na F1 a garantia mínima é **não perder a sessão gravada** (dúvida aberta 7 em personas). Busca/assistente/tarefas remotas ficam desabilitadas com explicação; não simular resultado local.
+- **Offline** (ADR 0006 #7): a F1 tem **fila offline básica de capturas**, que não pode perder áudio; a versão robusta é F4. Busca/assistente/tarefas remotas ficam desabilitadas com explicação; não simular resultado local.
 - **Sem som como único sinal** (P5): todo estado tem texto visível; háptico é complemento [Hipótese].
 - **Nada de recurso inexistente**: botão/fluxo só aparece quando a API correspondente existir. Itens F2+ (importação de arquivos, digest, calendário externo, offline completo) **não** aparecem na F1, nem como "em breve" clicável.
 - **Linguagem simples** (P2): frases curtas, sem jargão jurídico; ações com verbos ("Parar gravação", "Excluir sessão").
@@ -72,7 +83,7 @@ Toda tela que carrega dados deve tratar **os cinco estados** explicitamente, nes
 Navegação (§15): Início · Capturar · Memórias (timeline, detalhe) · Assistente (busca/chat) · Tarefas · Ajustes.
 
 #### 1. Onboarding e consentimento (🔒 1)
-- **Conteúdo**: 2–3 telas de valor ("lembre com fontes"), o que o app **não** faz (não ouve em segundo plano, não grava chamadas), aceite de termos/privacidade com versão (`consents.policy_version`), criação/entrada de conta. Microfone **não** é pedido aqui (só no contexto da captura).
+- **Conteúdo**: confirmação de maioridade (F1 só para maiores de 18; ADR 0006 #2); 2–3 telas de valor ("lembre com fontes"), o que o app **não** faz (não ouve em segundo plano, não grava chamadas), aceite de termos/privacidade com versão (`consents.policy_version`), criação/entrada de conta. Microfone **não** é pedido aqui (só no contexto da captura).
 - **Estados**: carregando = `Button loading` ao enviar aceite/login; erro = `ErrorState`/texto inline sem dados pessoais; offline = `OfflineBanner` + botão de continuar desabilitado com explicação; sucesso = vai para Início com `Toast` "Conta pronta". Vazio: n/a.
 - **A11y**: título `header` por etapa e "Etapa 2 de 3" no rótulo; links de termos como `link`; aceite é um `Toggle`/checkbox explícito, nunca pré-marcado.
 
@@ -82,11 +93,11 @@ Navegação (§15): Início · Capturar · Memórias (timeline, detalhe) · Assi
 - **A11y**: cartões como `Card onPress` com rótulo completo ("Sessão de 12/10, 15h, transcrevendo").
 
 #### 3. Captura (J1, US-J1-1..5)
-- **Antes de gravar**: aviso a terceiros (🔒 3) — "Se houver outras pessoas, avise e peça permissão antes de gravar. O app não garante a legalidade da gravação." Confirmação por sessão (forma/frequência = dúvida aberta 1). Avisos de bateria/armazenamento baixos (E10) quando o app conseguir medir.
+- **Antes de gravar**: aviso a terceiros (🔒 3) — "Se houver outras pessoas, avise e peça permissão antes de gravar. O app não garante a legalidade da gravação." Aparece em **toda sessão**, sem opção de dispensar (ADR 0006 #1); o usuário confirma antes de o gravador iniciar. Limite de 60 min por sessão e 200 MB por upload (ADR 0006 #6): avisar antes do fim e encerrar com segurança. Avisos de bateria/armazenamento baixos (E10) quando o app conseguir medir.
 - **Permissão de microfone**: pedida no primeiro toque em "Capturar". Negada → `ErrorState` "Sem acesso ao microfone" + "Abrir Ajustes", sem loop de pedido; demais abas seguem utilizáveis (US-J1-2).
 - **Gravando**: `RecordingIndicator status="recording"` persistente no topo, com timer do gravador real; botões grandes (≥ 48pt) "Pausar"/"Retomar" e "Parar" (`Button`; "Parar" sempre visível). Marcação de momento só se implementada no gravador.
 - **Regra dura**: o indicador só existe enquanto o gravador reporta estado ativo/pausado. Interrupção (chamada, sistema) → estado real ("Gravação pausada pelo sistema"), trecho preservado (US-J1-4). Background **não** é prometido sem teste em aparelho.
-- **Estados**: carregando = preparando gravador / "Enviando" com progresso real; erro = falha de upload com "Tentar novamente", arquivo local mantido; offline = "Aguardando envio" na sessão (sem duplicar ao reenviar); sucesso = `Toast` "Captura enviada" e status "Transcrevendo". Vazio: n/a.
+- **Estados**: carregando = preparando gravador / "Enviando" com progresso real; erro = falha de upload com "Tentar novamente", arquivo local mantido; offline = sessão vai para a fila local com status "Aguardando envio" e é enviada ao reconectar, sem duplicar (idempotência); áudio nunca é descartado pela fila; sucesso = `Toast` "Captura enviada" e status "Transcrevendo". Vazio: n/a.
 - **A11y**: início/parada anunciados (`announceForAccessibility`); indicador = cor + ponto + texto; `Parar` alcançável primeiro pelo leitor de tela durante a gravação.
 
 #### 4. Timeline (Memórias)
@@ -96,29 +107,34 @@ Navegação (§15): Início · Capturar · Memórias (timeline, detalhe) · Assi
 
 #### 5. Detalhe da memória / sessão com fontes (US-J1-6, J4)
 - **Conteúdo**: transcrição com timestamps, resumo, itens candidatos com Aceitar/Editar/Descartar (🔒 4); cada memória mostra **fonte** (sessão, horário, trecho), **confiança** e tipo (*fala citada* / *hipótese* / *fato confirmado*, E13). Contradições exibem ambas as versões com fontes (E12). "Áudio não retido" quando aplicável (US-J1-7).
-- **Ações**: Corrigir (nova versão + histórico), Ocultar, Esquecer, Excluir sessão — exclusões via `ConfirmDialog` listando o que será afetado (US-J4-3) e prazo de expurgo.
+- **Ações**: Corrigir (nova versão + histórico), Ocultar, Esquecer, Excluir sessão — exclusões via `ConfirmDialog` listando o que será afetado (US-J4-3): tarefas derivadas **são mantidas e marcadas "Fonte excluída"** (ADR 0006 #3); prazo de expurgo em backups de até 35 dias (ADR 0006 #5).
 - **Estados**: vazio = "Nenhum item extraído" (não inventar); carregando = processando com etapa real; erro = falha de STT/extração com retry (E15); offline = somente leitura; sucesso = `Toast` "Correção salva" / `SuccessState` após exclusão.
 - **A11y**: confiança em texto ("confiança baixa"), não só cor; citações como `button` "Abrir trecho de 15:02".
 
 #### 6. Busca / chat (Assistente, J3)
-- **Conteúdo**: pergunta por texto (voz = dúvida aberta 9); resposta sempre com citações tocáveis ou "Não encontrei isso nas suas memórias" (`insufficientEvidence`). Ação proposta pelo assistente aparece como cartão de aprovação, nunca executada direto.
+- **Conteúdo**: pergunta **somente por texto** na F1; pergunta por voz é F2 (ADR 0006 #9) e não deve aparecer, nem como "em breve"; resposta sempre com citações tocáveis ou "Não encontrei isso nas suas memórias" (`insufficientEvidence`). Ação proposta pelo assistente aparece como cartão de aprovação, nunca executada direto.
 - **Estados**: vazio = sugestões de perguntas genéricas (sem dados do usuário); carregando = `busy` com "Procurando nas suas memórias…"; erro = mensagem + "Tentar novamente"; offline = campo desabilitado com explicação; sucesso = resposta com fontes.
 - **A11y**: nova resposta anunciada via live region; citações navegáveis em sequência.
 
 #### 7. Tarefas e lembretes (J5)
-- **Conteúdo**: lista de tarefas/lembretes com data no fuso do usuário e link para a origem (US-J5-5); sugestões vindas de capturas exigem confirmação (🔒 5). Aviso persistente se notificações do sistema estiverem desativadas, com "Abrir Ajustes" (US-J5-4).
-- **Estados**: vazio = "Nenhuma tarefa"; carregando = `LoadingState`; erro = falha ao salvar visível; offline = criação desabilitada (fila local não é garantida na F1); sucesso = `Toast` "Lembrete agendado para amanhã, 10:00" com "Desfazer".
+- **Conteúdo**: lista de tarefas/lembretes com data no fuso do usuário e link para a origem (US-J5-5); se a gravação de origem foi excluída, a tarefa permanece, sem link, com o rótulo **"Fonte excluída"** em texto (não só ícone/cor) e no `accessibilityLabel` (ADR 0006 #3); sugestões vindas de capturas exigem confirmação (🔒 5). Aviso persistente se notificações do sistema estiverem desativadas, com "Abrir Ajustes" (US-J5-4).
+- **Estados**: vazio = "Nenhuma tarefa"; carregando = `LoadingState`; erro = falha ao salvar visível; offline = criação desabilitada (a fila offline da F1 cobre só capturas); sucesso = `Toast` "Lembrete agendado para amanhã, 10:00" com "Desfazer".
 - **A11y**: conclusão via `Toggle`/checkbox com estado `checked`; data lida por extenso.
 
 #### 8. Configurações e exclusão (J4, US-J4-4/5)
-- **Conteúdo**: retenção de áudio ("apagar áudio após transcrever"), notificações/quiet hours, exportação de dados (assíncrona, aviso quando pronta), excluir conta (verificação adicional + job com status), sair. Integrações/automação = F3, não exibir.
+- **Conteúdo**: retenção de áudio (padrão 30 dias, ajustável, incluindo "apagar áudio após transcrever"; ADR 0006 #5), notificações/quiet hours, exportação de dados (assíncrona, zip com JSON + mídia, aviso quando pronta; ADR 0006 #8), excluir conta (verificação adicional + job com status), sair. Integrações/automação = F3, não exibir.
 - **Estados**: carregando = ao salvar/gerar; erro = falha ao salvar/exportar com retry; offline = alterações desabilitadas; sucesso = `Toast` "Salvo" / `SuccessState` "Exclusão solicitada" com status consultável e prazo. Vazio: n/a.
 - **A11y**: área destrutiva separada visualmente e por `header`; `ConfirmDialog` com rótulo específico ("Excluir conta e todos os dados"); exclusão em massa exige confirmação adicional.
 
+## Testes
+
+- `pnpm --filter @memora/ui test` roda **vitest** (tokens, contraste, utilitários puros: `*.test.ts`) e **jest-expo + @testing-library/react-native v14** (componentes: `*.test.tsx`).
+- Os testes de componentes cobrem roles, labels, states (disabled/busy/checked), alvos ≥ 44pt, anúncios (`announceForAccessibility`), `ConfirmDialog`, `Toggle`, `Toast` com ação, `RecordingIndicator`, dark mode e reduce motion.
+- Regra: `accessibilityRole="alert"` só vale em elemento `accessible`; contêineres com botões não podem ser `accessible` (esconderiam os filhos). Por isso o alerta do Toast fica na mensagem e o diálogo se anuncia ao abrir.
+
 ## Pendências
 
-- Testes de renderização de componentes (ex.: `@testing-library/react-native` + jest-expo) e testes de acessibilidade automatizados.
 - Validação manual com VoiceOver (iOS) e TalkBack (Android) em dispositivos reais, fontScale máximo e reduzir movimento.
-- Validar textos de consentimento com A09/jurídico e dúvidas abertas 1, 3, 7 e 9 de personas-e-jornadas.
+- Validar textos de consentimento com A09/jurídico (ADR 0006 itens 1, 2, 3 e 5 dependem de revisão A09/PO).
 - Integração com `apps/mobile` (ainda sem app Expo funcional), safe area e NetInfo no app.
 - Fontes customizadas e ícones (hoje fonte do sistema; “✕” textual no Toast).

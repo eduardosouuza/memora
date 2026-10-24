@@ -22,7 +22,9 @@ export function Toast({ visible, message, tone = 'success', onDismiss, action, d
   useEffect(() => {
     if (!visible) return;
     AccessibilityInfo.announceForAccessibility(message);
-    Animated.timing(opacity, { toValue: 1, duration: duration('fast'), useNativeDriver: true }).start();
+    const ms = duration('fast');
+    if (ms === 0) opacity.setValue(1);
+    else Animated.timing(opacity, { toValue: 1, duration: ms, useNativeDriver: true }).start();
     if (action) return;
     const t = setTimeout(onDismiss, durationMs ?? motion.toastDuration);
     return () => clearTimeout(t);
@@ -32,8 +34,6 @@ export function Toast({ visible, message, tone = 'success', onDismiss, action, d
   const accent = { success: colors.success, info: colors.info, danger: colors.danger }[tone];
   return (
     <Animated.View
-      accessibilityRole="alert"
-      accessibilityLiveRegion="polite"
       style={{
         opacity, position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: spacing.xl,
         backgroundColor: colors.surfaceElevated, borderRadius: radii.md, borderLeftWidth: 4, borderLeftColor: accent,
@@ -41,7 +41,7 @@ export function Toast({ visible, message, tone = 'success', onDismiss, action, d
         flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
       }}
     >
-      <View style={{ flex: 1 }}><Text>{message}</Text></View>
+      <View accessible accessibilityRole="alert" accessibilityLiveRegion="polite" accessibilityLabel={message} style={{ flex: 1 }}><Text>{message}</Text></View>
       {action ? (
         <Pressable accessibilityRole="button" accessibilityLabel={action.label} onPress={action.onPress}
           style={{ minHeight: touchTarget.min, minWidth: touchTarget.min, justifyContent: 'center', paddingHorizontal: spacing.sm }}>
