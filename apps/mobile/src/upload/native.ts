@@ -31,7 +31,7 @@ const files: LocalFiles = {
     return { exists: f.exists, sizeBytes: f.exists ? f.size : 0 };
   },
   async sha256Hex(uri) {
-    // F1: lê o arquivo inteiro em memória (≤ 60 min AAC ≈ 60 MB). Streaming fica para depois (ver ADR 0007).
+    // F1: lê o arquivo inteiro em memória (≤ 60 min AAC ≈ 60 MB). Streaming fica para depois (ver ADR 0008).
     const buf = await digest(CryptoDigestAlgorithm.SHA256, await new File(uri).bytes());
     return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
   },

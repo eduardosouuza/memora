@@ -1,4 +1,4 @@
-# ADR 0007 — Captura de áudio e fila de upload no mobile (F1, MEM-004)
+# ADR 0008 — Captura de áudio e fila de upload no mobile (F1, MEM-004)
 
 - **Status:** Aceita (F1, revisável após testes em aparelhos reais)
 - **Data:** 2026-10-24
