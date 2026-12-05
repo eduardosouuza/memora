@@ -92,6 +92,7 @@ export const Memory = z.object({
     z.object({ sourceId: z.string(), segmentId: z.string().nullable(), quote: z.string() }),
   ),
   createdAt: z.string().datetime(),
+  version: z.number().int().positive().default(1),
 });
 export type Memory = z.infer<typeof Memory>;
 
@@ -99,6 +100,7 @@ export const AssistantQuery = z.object({ question: z.string().trim().min(1).max(
 export type AssistantQuery = z.infer<typeof AssistantQuery>;
 
 export const Citation = z.object({
+  memoryId: Uuid.optional(),
   sourceId: z.string(),
   sessionId: z.string().optional(),
   startMs: z.number().int().optional(),
@@ -118,3 +120,14 @@ export const ProcessCaptureJob = z.object({ captureId: Uuid, userId: z.string().
 export type ProcessCaptureJob = z.infer<typeof ProcessCaptureJob>;
 export const PROCESS_CAPTURE_QUEUE = 'capture-processing';
 export * from './extraction';
+
+export const NoteInput = z.object({ content: z.string().trim().min(1).max(10000) }).strict();
+export const MemoryUpdate = NoteInput.extend({ version: z.number().int().positive() }).strict();
+export const Task = z.object({
+  id: Uuid, memoryId: Uuid, title: z.string().min(1).max(10000), done: z.boolean(),
+  dueAt: z.string().datetime().nullable(), createdAt: z.string().datetime(),
+});
+export type Task = z.infer<typeof Task>;
+export const ConfirmTask = z.object({ memoryId: Uuid, confirmed: z.literal(true) }).strict();
+export const UpdateTask = z.object({ done: z.boolean().optional(), dueAt: z.string().datetime().nullable().optional() }).strict()
+  .refine((v) => v.done !== undefined || v.dueAt !== undefined, 'Alteração vazia');

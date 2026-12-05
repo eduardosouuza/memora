@@ -8,25 +8,24 @@
     "userInterfaceStyle": "automatic",
     "plugins": [
       "expo-router",
+      "expo-notifications",
       [
         "expo-audio",
         {
           "microphonePermission": "O Memora usa o microfone apenas quando você inicia uma gravação, com indicador visível na tela.",
           "recordAudioAndroid": true,
-          "enableBackgroundRecording": false,
+          "enableBackgroundRecording": true,
           "enableBackgroundPlayback": false
         }
-      ]
+      ],
+      "expo-web-browser"
     ],
     "ios": {
       "bundleIdentifier": "app.memora.dev",
       "supportsTablet": false
     },
     "android": {
-      "package": "app.memora.dev",
-      "blockedPermissions": [
-        "android.permission.FOREGROUND_SERVICE_MICROPHONE"
-      ]
+      "package": "app.memora.dev"
     }
   }
 }

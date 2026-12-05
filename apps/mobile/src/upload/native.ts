@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CryptoDigestAlgorithm, digest } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
-import { getSessionToken } from '../auth/session';
+import { getSessionToken, getSessionUserId } from '../auth/session';
 import { createCapturesApi } from './capturesApi';
 import { UploadQueue, type LocalFiles, type QueueItem, type QueueStore } from './queue';
 
@@ -77,6 +77,8 @@ export const uploadQueue = new UploadQueue({
   store,
   files,
   api: createCapturesApi(API_URL, getSessionToken),
+  getUserId: getSessionUserId,
+  apiForUser: (ownerId) => createCapturesApi(API_URL, () => getSessionToken(ownerId)),
   now: Date.now,
   isOnline,
 });

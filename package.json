@@ -11,10 +11,15 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "mobile:start": "node node_modules/expo/bin/cli start apps/mobile",
+    "mobile:clear": "node node_modules/expo/bin/cli start apps/mobile --clear",
     "format": "prettier --write .",
     "db:migrate": "pnpm --filter @memora/database migrate",
     "s3:init": "node scripts/s3-init.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "firebase:check": "node scripts/firebase-check.mjs",
+    "api:start": "node --env-file=.env services/api/dist/main.js",
+    "worker:start": "node --env-file=.env services/worker/dist/main.js"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",

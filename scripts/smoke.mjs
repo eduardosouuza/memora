@@ -1,6 +1,7 @@
 // Smoke test ponta a ponta contra a stack local (API + worker + Postgres + Redis + S3).
 // Uso: set -a; . ./.env; set +a; node scripts/smoke.mjs   (requer AUTH_DEV_HS256_SECRET; apenas dev)
 import { createHash } from 'node:crypto';
+import assert from 'node:assert/strict';
 import { SignJWT } from 'jose';
 
 const API = process.env.SMOKE_API_URL ?? `http://localhost:${process.env.API_PORT ?? 3000}`;

@@ -117,8 +117,31 @@ Navegação (§15): Início · Capturar · Memórias (timeline, detalhe) · Assi
 
 ## Pendências
 
+### Aplicação visual de 2026-10-24
+
+Início e Capturar agora consomem os tokens compartilhados pelo hook `apps/mobile/src/design.tsx`. Direção visual: off-white `#FCFCFA`, carvão `#222622`, verde `#293D32`, superfícies suaves e botões em cápsula; variante escura preservada. Referência pública: [Toki](https://toki.com/pt), com identidade própria da Memora (ADR 0009).
+
+O Início adapta as duas colunas para uma abaixo de 900 pontos ou com fontScale elevado. O cartão de nota de voz é identificado como exemplo, sem simular uma memória existente. Captura web tem explicação específica da disponibilidade nativa. Contraste dos tokens validado; renderização e acessibilidade em dispositivos continuam pendentes.
+
+### Fluxo mobile de 2026-10-24
+
+O app agora tem uma entrada de onboarding em três passos e uma navegação inferior nativa do Expo Router com cinco destinos: Início, Memórias, Capturar, Assistente e Tarefas. Ajustes e privacidade ficam em rotas de stack, fora da barra principal, mantendo a navegação de uso frequente ao alcance do polegar.
+
+O modo demonstração é opt-in e sempre sinalizado. Ele usa catálogo estático de exemplos separado da fila de áudio e da conta do usuário. Memórias permitem busca lexical local, filtro, favorito, detalhe com trecho de origem e ligação para tarefas; Assistente responde somente quando encontra termos em citações existentes; Tarefas podem ser concluídas localmente e mostram a memória de origem. Nenhuma dessas ações chama IA, grava áudio, envia dados ou cria notificação.
+
+Capturar continua sendo a única tela que acessa microfone, com consentimento por sessão, indicador visível, pausa, parada e proteção contra sair durante uma sessão ativa. A documentação segue sem prometer gravação em segundo plano ou funcionamento nativo antes de testes em aparelhos.
+
 - Testes de renderização de componentes (ex.: `@testing-library/react-native` + jest-expo) e testes de acessibilidade automatizados.
 - Validação manual com VoiceOver (iOS) e TalkBack (Android) em dispositivos reais, fontScale máximo e reduzir movimento.
 - Validar textos de consentimento com A09/jurídico e dúvidas abertas 1, 3, 7 e 9 de personas-e-jornadas.
-- Integração com `apps/mobile` (ainda sem app Expo funcional), safe area e NetInfo no app.
+- Integração dos componentes React de `@memora/ui` com `apps/mobile` (tokens já integrados); NetInfo no app.
 - Fontes customizadas e ícones (hoje fonte do sistema; “✕” textual no Toast).
+
+
+### Paleta do Stitch — 2026-10-25
+
+Fonte: projeto **Memora AI Life Assistant**, `13928994527518256366`, design system **Obsidian Intelligence**. Importada a paleta descrita em Color Tokens & Assignments do DESIGN.md do Stitch: fundo `#090909`, superfície `#191919`, elevação `#222222`, texto/ação principal `#FFFFFF`, texto secundário `#969696`, bordas `#303030`, texto sobre ação `#000000`. Estados: erro `#FF6961`, gravação `#FF3B30`, sucesso `#30D158`, aviso `#FFD60A`.
+
+O tema claro é uma adaptação local neutra (branco, preto e cinza); o projeto fonte fornece o tema escuro. Cores semânticas do claro conservam contraste legível. Para controles desabilitados no escuro, fundo `#2A2A2A` e texto `#969696` mantêm o contraste exigido pelos testes existentes. Bordas interativas usam `#8E9192`; `#303030` fica para divisórias decorativas.
+
+Somente cores foram alteradas: layout, tipografia, espaçamento, navegação e preferência Sistema/Claro/Escuro permanecem. A barra de status agora calcula sua cor pela luminância do fundo. Para visualizar a referência escura, selecione Escuro em Ajustes.

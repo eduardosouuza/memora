@@ -5,3 +5,4 @@ export const QUEUE = Symbol('QUEUE');
 export const STORAGE = Symbol('STORAGE');
 export const VERIFIER = Symbol('VERIFIER');
 export const PROBES = Symbol('PROBES');
+export const SEARCH = Symbol('SEARCH');

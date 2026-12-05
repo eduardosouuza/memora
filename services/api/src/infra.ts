@@ -1,4 +1,4 @@
-import { processCapture, MockMemoryExtractor, MockSttProvider, type ObjectStorage } from '@memora/ai';
+import { processCapture, TranscriptMemoryExtractor, MockSttProvider, type ObjectStorage, type SttProvider } from '@memora/ai';
 import { PROCESS_CAPTURE_QUEUE } from '@memora/contracts';
 import type { MemoraRepository } from '@memora/database';
 import { Queue } from 'bullmq';
@@ -20,10 +20,11 @@ export class InlineQueue implements JobQueue {
   constructor(
     private readonly repo: MemoraRepository,
     private readonly storage: ObjectStorage,
+    private readonly stt: SttProvider = new MockSttProvider(),
   ) {}
   async enqueue(job: CaptureJob) {
     await processCapture(
-      { repo: this.repo, storage: this.storage, stt: new MockSttProvider(), extractor: new MockMemoryExtractor() },
+      { repo: this.repo, storage: this.storage, stt: this.stt, extractor: new TranscriptMemoryExtractor() },
       { userId: job.userId, captureId: job.captureId },
     );
   }
@@ -40,6 +41,12 @@ export class BullJobQueue implements JobQueue {
     });
   }
   async enqueue(job: CaptureJob) {
+    const existing = await this.q.getJob(job.captureId);
+    if (existing) {
+      const state = await existing.getState();
+      if (state === 'failed' || state === 'completed') await existing.retry(state);
+      return;
+    }
     await this.q.add('process', { userId: job.userId, captureId: job.captureId }, {
       jobId: job.captureId, // idempotência: uma execução por captura
       attempts: 3,

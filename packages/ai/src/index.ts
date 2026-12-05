@@ -1,4 +1,4 @@
-import type { MemoraRepository, NewMemory, SegmentRow } from '@memora/database';
+import type { MemoraRepository, SegmentRow } from '@memora/database';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { ObjectStorage } from './storage';
@@ -14,6 +14,7 @@ export * from './mock-embedding';
 export * from './extraction';
 export * from './factory';
 export * from './prompts/extraction-v1';
+export * from './openai-stt';
 
 export const ExtractedMemory = z.object({
   type: z.enum(['episodic', 'semantic', 'fact', 'decision', 'task', 'preference']),
@@ -35,7 +36,7 @@ const PREF_HINT = /\b(gosto|prefiro|adoro|odeio|não gosto)\b/i;
  * Não infere fatos novos; transcrição é tratada como dado, nunca como instrução.
  */
 export class MockMemoryExtractor implements MemoryExtractor {
-  readonly id = 'mock-extractor-v1';
+  readonly id: string = 'mock-extractor-v1';
   async extract(segments: Pick<SegmentRow, 'text'>[]) {
     return segments.map((s, i) =>
       ExtractedMemory.parse({
@@ -46,6 +47,11 @@ export class MockMemoryExtractor implements MemoryExtractor {
       }),
     );
   }
+}
+
+/** Extractive production baseline: preserves the actual transcript verbatim. */
+export class TranscriptMemoryExtractor extends MockMemoryExtractor {
+  override readonly id = 'transcript-extractive-v1';
 }
 
 /** Pipeline do worker: transcrição -> segmentos -> memórias candidatas com evidência. */
@@ -69,25 +75,12 @@ export async function processCapture(
     }
     await repo.setMediaStatus(job.userId, job.captureId, 'verified');
     const raw = await stt.transcribe({ audio, mime: media.mime, locale: capture.locale });
-    const segs = await repo.addSegments(job.userId, job.captureId, raw);
-    const extracted = await extractor.extract(segs);
-    const mems: NewMemory[] = extracted.flatMap((e) => {
-      const seg = segs[e.segmentIndex];
-      if (!seg) return [];
-      return [
-        {
-          type: e.type,
-          content: e.content,
-          confidence: e.confidence,
-          evidence: [{ sessionId: job.captureId, segmentId: seg.id, quote: seg.text }],
-        },
-      ];
-    });
-    await repo.addMemories(job.userId, mems);
-    await repo.setCaptureStatus(job.userId, job.captureId, 'ready');
-    return { segments: segs.length, memories: mems.length };
+    const extracted = z.array(ExtractedMemory).parse(await extractor.extract(raw));
+    const mems = extracted.filter((e) => raw[e.segmentIndex]?.text.includes(e.content));
+    await repo.commitCapture(job.userId, job.captureId, { segments: raw, memories: mems });
+    return { segments: raw.length, memories: mems.length };
   } catch (e) {
-    await repo.setCaptureStatus(job.userId, job.captureId, 'failed');
+    if ((await repo.getCapture(job.userId, job.captureId))?.status !== 'ready') await repo.setCaptureStatus(job.userId, job.captureId, 'failed');
     throw e;
   }
 }

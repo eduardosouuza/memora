@@ -10,6 +10,8 @@ import { ApiCallError, type CapturesApi } from './capturesApi';
 export type ItemStep = 'pending_create' | 'pending_upload' | 'pending_complete' | 'done' | 'failed';
 
 export interface QueueItem {
+  /** Missing only for legacy recordings, which must never be assigned automatically. */
+  ownerId?: string;
   localId: string;
   fileUri: string;
   mime: (typeof ALLOWED_AUDIO_MIME)[number];
@@ -41,6 +43,8 @@ export interface LocalFiles {
 }
 
 export interface QueueDeps {
+  getUserId?: () => string | null;
+  apiForUser?: (ownerId: string) => CapturesApi;
   store: QueueStore;
   api: CapturesApi;
   files: LocalFiles;
@@ -77,10 +81,10 @@ export class UploadQueue {
     return this.items;
   }
 
-  async enqueue(input: Pick<QueueItem, 'localId' | 'fileUri' | 'mime' | 'durationMs' | 'consentPolicyVersion' | 'locale'>): Promise<void> {
+  async enqueue(input: Pick<QueueItem, 'localId' | 'fileUri' | 'mime' | 'durationMs' | 'consentPolicyVersion' | 'locale' | 'ownerId'>): Promise<void> {
     await this.init();
     if (!CONSENT_POLICY_VERSION_RE.test(input.consentPolicyVersion)) throw new Error('invalid_consent_version');
-    if (this.items.some((i) => i.localId === input.localId)) return;
+    if (this.items.some((i) => i.localId === input.localId)) { await this.persist(); return; }
     const now = this.d.now();
     this.items = [
       ...this.items,
@@ -110,20 +114,23 @@ export class UploadQueue {
     await this.init();
     if (!(await this.d.isOnline())) return 'offline';
     let progressed = false;
+    let needsAuth = false;
     for (const item of [...this.items]) {
       if (item.step === 'done' || item.step === 'failed' || item.nextAttemptAt > this.d.now()) continue;
+      if (this.d.getUserId && (!item.ownerId || item.ownerId !== this.d.getUserId())) { needsAuth = true; continue; }
       const r = await this.advance(item.localId);
       if (r === 'auth_required') return 'auth_required';
       progressed = true;
     }
     await this.prune();
-    return progressed ? 'progressed' : 'idle';
+    return progressed ? 'progressed' : needsAuth ? 'auth_required' : 'idle';
   }
 
   private async advance(localId: string): Promise<'ok' | 'auth_required'> {
     for (;;) {
       const item = this.items.find((i) => i.localId === localId);
       if (!item || item.step === 'done' || item.step === 'failed') return 'ok';
+      if (this.d.getUserId && (!item.ownerId || item.ownerId !== this.d.getUserId())) return 'auth_required';
       try {
         await this.step(item);
       } catch (e) {
@@ -150,7 +157,8 @@ export class UploadQueue {
   }
 
   private async step(item: QueueItem): Promise<void> {
-    const { api, files } = this.d;
+    const { files } = this.d;
+    const api = item.ownerId && this.d.apiForUser ? this.d.apiForUser(item.ownerId) : this.d.api;
     switch (item.step) {
       case 'pending_create': {
         const st = await files.stat(item.fileUri);

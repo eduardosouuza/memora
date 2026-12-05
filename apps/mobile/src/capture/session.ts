@@ -1,14 +1,12 @@
 /**
  * Máquina de estados pura da sessão de captura (sem dependências nativas → testável).
- * Regras: gravação só após consentimento explícito por sessão; limite de 60 min (ADR 0006 #6).
+ * Regras: gravação só após consentimento explícito por sessão; duração definida pela janela configurada.
  */
-export const MAX_SESSION_MS = 60 * 60 * 1000;
-export const WARN_BEFORE_LIMIT_MS = 5 * 60 * 1000;
 /** Versão do texto de aviso a terceiros exibido ao usuário (registrada no backend em `consents`). */
 export const CONSENT_POLICY_VERSION = '2026-10.f1';
 
 export type SessionPhase = 'idle' | 'awaiting_consent' | 'recording' | 'paused' | 'stopped';
-export type StopReason = 'user' | 'limit' | 'interrupted' | 'error';
+export type StopReason = 'user' | 'window' | 'interrupted' | 'error';
 
 export interface SessionState {
   phase: SessionPhase;
@@ -40,15 +38,19 @@ export const initialSession: SessionState = {
 
 export function elapsedMs(s: SessionState, now: number): number {
   const live = s.phase === 'recording' && s.segmentStartedAt !== null ? Math.max(0, now - s.segmentStartedAt) : 0;
-  return Math.min(MAX_SESSION_MS, s.accumulatedMs + live);
+  return s.accumulatedMs + live;
 }
 
 export function remainingMs(s: SessionState, now: number): number {
-  return MAX_SESSION_MS - elapsedMs(s, now);
+  void s;
+  void now;
+  return Number.POSITIVE_INFINITY;
 }
 
 export function shouldWarnLimit(s: SessionState, now: number): boolean {
-  return (s.phase === 'recording' || s.phase === 'paused') && remainingMs(s, now) <= WARN_BEFORE_LIMIT_MS;
+  void s;
+  void now;
+  return false;
 }
 
 export function sessionReducer(s: SessionState, e: SessionEvent): SessionState {
@@ -65,15 +67,12 @@ export function sessionReducer(s: SessionState, e: SessionEvent): SessionState {
       if (s.phase !== 'recording') return s;
       return { ...s, phase: 'paused', accumulatedMs: elapsedMs(s, e.now), segmentStartedAt: null };
     case 'RESUME':
-      if (s.phase !== 'paused' || remainingMs(s, e.now) <= 0) return s;
+      if (s.phase !== 'paused') return s;
       return { ...s, phase: 'recording', segmentStartedAt: e.now };
     case 'STOP':
       if (s.phase !== 'recording' && s.phase !== 'paused') return s;
       return { ...s, phase: 'stopped', accumulatedMs: elapsedMs(s, e.now), segmentStartedAt: null, stopReason: e.reason };
     case 'TICK':
-      if (s.phase === 'recording' && remainingMs(s, e.now) <= 0) {
-        return sessionReducer(s, { type: 'STOP', now: e.now, reason: 'limit' });
-      }
       return s;
     case 'RESET':
       return initialSession;

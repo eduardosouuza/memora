@@ -2,9 +2,10 @@ import type { Env } from '@memora/config';
 import { MockEmbeddingProvider } from './mock-embedding';
 import { MockLlmProvider } from './mock-llm';
 import type { EmbeddingProvider, LlmProvider } from './providers';
-import { MockSttProvider, type SttProvider } from './stt';
+import { type SttProvider } from './stt';
+import { createSttProvider } from './openai-stt';
 
-export type AiEnv = Pick<Env, 'NODE_ENV' | 'STT_PROVIDER' | 'LLM_PROVIDER' | 'EMBEDDING_PROVIDER'>;
+export type AiEnv = Pick<Env, 'NODE_ENV' | 'STT_PROVIDER' | 'LLM_PROVIDER' | 'EMBEDDING_PROVIDER'> & { OPENAI_API_KEY?: string };
 
 export interface AiProviders {
   stt: SttProvider;
@@ -12,7 +13,6 @@ export interface AiProviders {
   embeddings: EmbeddingProvider;
 }
 
-const STT: Record<AiEnv['STT_PROVIDER'], () => SttProvider> = { mock: () => new MockSttProvider() };
 const LLM: Record<AiEnv['LLM_PROVIDER'], () => LlmProvider> = { mock: () => new MockLlmProvider() };
 const EMB: Record<AiEnv['EMBEDDING_PROVIDER'], () => EmbeddingProvider> = { mock: () => new MockEmbeddingProvider() };
 
@@ -25,7 +25,7 @@ export function createAiProviders(env: AiEnv): AiProviders {
   if (env.NODE_ENV === 'production' && chosen.includes('mock')) {
     throw new Error('Configuração inválida: providers de IA mock não são permitidos em produção');
   }
-  const stt = STT[env.STT_PROVIDER];
+  const stt = () => createSttProvider(env);
   const llm = LLM[env.LLM_PROVIDER];
   const emb = EMB[env.EMBEDDING_PROVIDER];
   if (!stt || !llm || !emb) throw new Error('Configuração inválida: provider de IA desconhecido');

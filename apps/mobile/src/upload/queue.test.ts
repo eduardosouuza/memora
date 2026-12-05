@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { backoffMs } from './backoff';
 import { ApiCallError, createCapturesApi, type CapturesApi } from './capturesApi';
-import { UploadQueue, type LocalFiles, type QueueItem, type QueueStore } from './queue';
+import { UploadQueue, type LocalFiles, type QueueItem, type QueueStore, type QueueDeps } from './queue';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const SHA = 'a'.repeat(64);
@@ -17,7 +17,7 @@ function memStore(initial: QueueItem[] = []): QueueStore & { data: QueueItem[] }
   return s;
 }
 
-function setup(over: Partial<CapturesApi> = {}, filesOver: Partial<LocalFiles> = {}, store = memStore()) {
+function setup(over: Partial<CapturesApi> = {}, filesOver: Partial<LocalFiles> = {}, store = memStore(), deps: Partial<QueueDeps> = {}) {
   let t = 1_000;
   const api: CapturesApi = {
     create: vi.fn(async () => ({ id: ID })),
@@ -34,13 +34,47 @@ function setup(over: Partial<CapturesApi> = {}, filesOver: Partial<LocalFiles> =
     ...filesOver,
   };
   const online = { v: true };
-  const q = new UploadQueue({ store, api, files, now: () => t, isOnline: async () => online.v, rand: () => 0 });
+  const q = new UploadQueue({ store, api, files, now: () => t, isOnline: async () => online.v, rand: () => 0, ...deps });
   return { q, api, files, store, online, advance: (ms: number) => (t += ms) };
 }
 
 const input = { localId: 'l1', fileUri: 'file:///a.m4a', mime: 'audio/m4a' as const, durationMs: 5000, consentPolicyVersion: '2026-10.f1', locale: 'pt-BR' };
 
 describe('UploadQueue', () => {
+  it('repete a persistência após falha local sem duplicar nem perder gravação', async () => {
+    const store = memStore();
+    const save = store.save;
+    store.save = vi.fn().mockRejectedValueOnce(new Error('disk')).mockImplementation(save);
+    const { q } = setup({}, {}, store);
+    await expect(q.enqueue(input)).rejects.toThrow('disk');
+    await q.enqueue(input);
+    expect(store.data).toHaveLength(1);
+    expect(store.data[0]?.fileUri).toBe(input.fileUri);
+  });
+  it('does not upload another account or legacy unowned audio', async () => {
+    const { q, api, files } = setup({}, {}, memStore(), { getUserId: () => 'bob' });
+    await q.enqueue({ ...input, ownerId: 'alice' });
+    await q.enqueue({ ...input, localId: 'legacy' });
+    expect(await q.process()).toBe('auth_required');
+    expect(api.create).not.toHaveBeenCalled();
+    expect(files.put).not.toHaveBeenCalled();
+    expect(q.snapshot()).toHaveLength(2);
+  });
+  it('stops between steps on sign-out and resumes only for the original owner', async () => {
+    let uid: string | null = 'alice';
+    const create = vi.fn(async () => { uid = null; return { id: ID }; });
+    const { q, api, store } = setup({ create }, {}, memStore(), { getUserId: () => uid });
+    await q.enqueue({ ...input, ownerId: 'alice' });
+    expect(await q.process()).toBe('auth_required');
+    expect(store.data[0]?.step).toBe('pending_upload');
+    uid = 'bob';
+    expect(await q.process()).toBe('auth_required');
+    expect(api.uploadUrl).not.toHaveBeenCalled();
+    uid = 'alice';
+    expect(await q.process()).toBe('progressed');
+    expect(api.create).toHaveBeenCalledOnce();
+    expect(store.data).toEqual([]);
+  });
   it('fluxo feliz: create → upload-url → PUT → complete e apaga arquivo local', async () => {
     const { q, api, files, store } = setup();
     await q.enqueue(input);

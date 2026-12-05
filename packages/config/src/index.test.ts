@@ -3,6 +3,16 @@ import { loadEnv } from './index';
 
 const base = { AUTH_ISSUER_URL: 'https://issuer.test', AUTH_AUDIENCE: 'memora-api', NODE_ENV: 'test' };
 describe('loadEnv', () => {
+  it('pins Firebase issuer, audience and keys to the configured project', () => {
+    const env = loadEnv({ AUTH_PROVIDER: 'firebase', FIREBASE_PROJECT_ID: 'memora-test', AUTH_JWKS_URL: 'https://evil.test', AUTH_AUDIENCE: 'other' });
+    expect(env.AUTH_ISSUER_URL).toBe('https://securetoken.google.com/memora-test');
+    expect(env.AUTH_AUDIENCE).toBe('memora-test');
+    expect(env.AUTH_JWKS_URL).toContain('www.googleapis.com/');
+  });
+  it('rejects Firebase without a project and mixed dev credentials', () => {
+    expect(() => loadEnv({ AUTH_PROVIDER: 'firebase' })).toThrow();
+    expect(() => loadEnv({ NODE_ENV: 'development', AUTH_PROVIDER: 'firebase', FIREBASE_PROJECT_ID: 'memora-test', AUTH_DEV_HS256_SECRET: 'x'.repeat(32) })).toThrow();
+  });
   it('exige um mecanismo de auth', () => {
     expect(() => loadEnv(base)).toThrow(/AUTH_JWKS_URL/);
   });

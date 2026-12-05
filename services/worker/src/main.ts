@@ -3,7 +3,7 @@ import { PROCESS_CAPTURE_QUEUE } from '@memora/contracts';
 import { PostgresRepository } from '@memora/database';
 import { Worker } from 'bullmq';
 import { Pool } from 'pg';
-import { S3Storage } from '@memora/ai';
+import { S3Storage, createSttProvider } from '@memora/ai';
 import { makeHandler } from './handler';
 
 const env = loadEnv();
@@ -15,6 +15,7 @@ const u = new URL(env.REDIS_URL);
 const handle = makeHandler(
   new PostgresRepository(new Pool({ connectionString: env.DATABASE_URL })),
   new S3Storage(env),
+  createSttProvider(env),
 );
 const worker = new Worker(PROCESS_CAPTURE_QUEUE, (job) => handle(job.data), {
   connection: { host: u.hostname, port: Number(u.port || 6379), password: u.password || undefined },

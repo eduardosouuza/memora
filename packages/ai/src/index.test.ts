@@ -42,4 +42,18 @@ describe('pipeline mock', () => {
     const { c, deps } = await setup('x.');
     await expect(processCapture(deps, { userId: 'u2', captureId: c.id })).rejects.toThrow();
   });
+  it('falha de extração não publica segmentos parciais; retry não duplica', async () => {
+    const { repo, c, deps } = await setup('Uma transcrição.');
+    await expect(processCapture({ ...deps, extractor: { id: 'failure', extract: async () => { throw new Error('provider unavailable'); } } }, { userId: 'u1', captureId: c.id })).rejects.toThrow();
+    expect(await repo.listSegments('u1', c.id)).toEqual([]);
+    expect(await repo.listMemories('u1')).toEqual([]);
+    await processCapture(deps, { userId: 'u1', captureId: c.id });
+    expect(await repo.listSegments('u1', c.id)).toHaveLength(1);
+  });
+  it('índice de segmento fora do intervalo é descartado sem inventar fonte', async () => {
+    const { repo, c, deps } = await setup('Trecho real.');
+    const extractor = { id: 'invalid-index', extract: async () => [{ type: 'task' as const, content: 'inventado', confidence: 0.5, segmentIndex: 99 }] };
+    await expect(processCapture({ ...deps, extractor }, { userId: 'u1', captureId: c.id })).resolves.toEqual({ segments: 1, memories: 0 });
+    expect(await repo.listMemories('u1')).toEqual([]);
+  });
 });

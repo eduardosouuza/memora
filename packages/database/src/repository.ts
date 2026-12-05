@@ -18,6 +18,7 @@ export interface SegmentRow {
   text: string;
 }
 export interface MemoryRow {
+  version?: number;
   id: string;
   userId: string;
   type: 'episodic' | 'semantic' | 'fact' | 'decision' | 'task' | 'preference';
@@ -41,12 +42,27 @@ export interface NewCapture {
   consentPolicyVersion: string;
 }
 export type NewMemory = Omit<MemoryRow, 'id' | 'userId' | 'createdAt' | 'status'>;
+export interface TaskRow {
+  id: string; userId: string; memoryId: string; title: string; done: boolean; dueAt: Date | null; createdAt: Date;
+}
+export interface CaptureResult {
+  segments: Omit<SegmentRow, 'id' | 'sessionId'>[];
+  memories: { type: MemoryRow['type']; content: string; confidence: number; segmentIndex: number }[];
+}
 
 /**
  * Repositório tenant-scoped: TODO método recebe userId (derivado do JWT no servidor)
  * e filtra por ele. Não existe método que leia dados sem userId.
  */
 export interface MemoraRepository {
+  createNote(userId: string, content: string): Promise<MemoryRow>;
+  updateMemory(userId: string, id: string, content: string, version: number): Promise<MemoryRow | null>;
+  deleteMemory(userId: string, id: string): Promise<boolean>;
+  listTasks(userId: string): Promise<TaskRow[]>;
+  confirmTask(userId: string, memoryId: string): Promise<TaskRow | null>;
+  updateTask(userId: string, id: string, patch: { done?: boolean; dueAt?: Date | null }): Promise<TaskRow | null>;
+  listCaptures(userId: string): Promise<CaptureRow[]>;
+  commitCapture(userId: string, id: string, result: CaptureResult): Promise<void>;
   ensureUser(userId: string): Promise<void>;
   /** Registra o consentimento (purpose=capture, versão da política) e a captura vinculada. */
   createCapture(userId: string, input: NewCapture): Promise<CaptureRow>;
@@ -74,12 +90,74 @@ const tokenize = (s: string): string[] =>
     .filter((t) => t.length > 2);
 
 export class InMemoryRepository implements MemoraRepository {
+  private tasks = new Map<string, TaskRow>();
   private users = new Set<string>();
   private captures = new Map<string, CaptureRow>();
   private segments = new Map<string, SegmentRow & { userId: string }>();
   private memories = new Map<string, MemoryRow>();
   private media = new Map<string, MediaAssetRow & { userId: string }>();
   readonly consents: { userId: string; purpose: string; policyVersion: string }[] = [];
+
+  async listCaptures(userId: string) { return [...this.captures.values()].filter((c) => c.userId === userId); }
+  async createNote(userId: string, content: string) {
+    const c = await this.createCapture(userId, { source: 'text_note', locale: 'pt-BR', consentPolicyVersion: 'note-v1' });
+    const [s] = await this.addSegments(userId, c.id, [{ startMs: 0, endMs: 0, text: content }]);
+    const [m] = await this.addMemories(userId, [{ type: 'semantic', content, confidence: 1, evidence: [{ sessionId: c.id, segmentId: s!.id, quote: content }] }]);
+    m!.status = 'confirmed'; m!.version = 1;
+    await this.setCaptureStatus(userId, c.id, 'ready');
+    return m!;
+  }
+  async updateMemory(userId: string, id: string, content: string, version: number) {
+    const m = this.memories.get(id);
+    if (!m || m.userId !== userId || (m.version ?? 1) !== version) return null;
+    m.content = content; m.version = version + 1; m.status = 'confirmed';
+    // The original quote remains evidence; a correction never rewrites audio history.
+    for (const t of this.tasks.values()) if (t.userId === userId && t.memoryId === id) this.tasks.delete(t.id);
+    return { ...m };
+  }
+  async deleteMemory(userId: string, id: string) {
+    const m = this.memories.get(id);
+    if (!m || m.userId !== userId) return false;
+    this.memories.delete(id);
+    for (const t of this.tasks.values()) if (t.userId === userId && t.memoryId === id) this.tasks.delete(t.id);
+    for (const e of m.evidence) {
+      const stillReferenced = [...this.memories.values()].some((other) => other.userId === userId && other.evidence.some((source) => source.sessionId === e.sessionId));
+      if (!stillReferenced && this.captures.get(e.sessionId)?.source === 'text_note') {
+        this.captures.delete(e.sessionId);
+        for (const [key, s] of this.segments) if (s.sessionId === e.sessionId && s.userId === userId) this.segments.delete(key);
+      }
+    }
+    return true;
+  }
+  async listTasks(userId: string) { return [...this.tasks.values()].filter((t) => t.userId === userId).map((t) => ({ ...t })); }
+  async confirmTask(userId: string, memoryId: string) {
+    const m = this.memories.get(memoryId);
+    if (!m || m.userId !== userId || m.status === 'hidden') return null;
+    const old = [...this.tasks.values()].find((t) => t.userId === userId && t.memoryId === memoryId);
+    if (old) return { ...old };
+    const task: TaskRow = { id: randomUUID(), userId, memoryId, title: m.content, done: false, dueAt: null, createdAt: new Date() };
+    this.tasks.set(task.id, task); return { ...task };
+  }
+  async updateTask(userId: string, id: string, patch: { done?: boolean; dueAt?: Date | null }) {
+    const t = this.tasks.get(id);
+    if (!t || t.userId !== userId) return null;
+    Object.assign(t, patch); return { ...t };
+  }
+  async commitCapture(userId: string, id: string, result: CaptureResult) {
+    const c = this.captures.get(id);
+    if (!c || c.userId !== userId) throw new Error('capture not found');
+    if (c.status === 'ready') return;
+    if (result.memories.some((m) => !result.segments[m.segmentIndex])) throw new Error('invalid segment');
+    // No await between the existence check and publication: atomic in the test repository.
+    const segs = result.segments.map((s) => ({ ...s, id: randomUUID(), sessionId: id, userId }));
+    for (const s of segs) this.segments.set(s.id, s);
+    for (const m of result.memories) {
+      const s = segs[m.segmentIndex]; if (!s) throw new Error('invalid segment');
+      const row: MemoryRow = { id: randomUUID(), userId, type: m.type, content: m.content, confidence: m.confidence, status: 'candidate', createdAt: new Date(), version: 1, evidence: [{ sessionId: id, segmentId: s.id, quote: s.text }] };
+      this.memories.set(row.id, row);
+    }
+    c.status = 'ready';
+  }
 
   async ensureUser(userId: string): Promise<void> {
     this.users.add(userId);
@@ -103,7 +181,7 @@ export class InMemoryRepository implements MemoraRepository {
   }
   async setCaptureStatus(userId: string, id: string, status: CaptureStatus) {
     const c = this.captures.get(id);
-    if (c && c.userId === userId) c.status = status;
+    if (c && c.userId === userId && c.status !== 'ready') c.status = status;
   }
   async upsertMediaAsset(userId: string, a: Omit<MediaAssetRow, 'status'>) {
     if (!(await this.getCapture(userId, a.sessionId))) throw new Error('capture not found');
@@ -161,8 +239,9 @@ export class InMemoryRepository implements MemoraRepository {
     this.captures.delete(id);
     for (const [k, s] of this.segments) if (s.sessionId === id) this.segments.delete(k);
     for (const [k, m] of this.memories) {
+      if (m.userId !== userId) continue;
       m.evidence = m.evidence.filter((e) => e.sessionId !== id);
-      if (m.evidence.length === 0) this.memories.delete(k);
+      if (m.evidence.length === 0) { this.memories.delete(k); for (const t of this.tasks.values()) if (t.memoryId === k && t.userId === userId) this.tasks.delete(t.id); }
     }
     return { objectKeys };
   }
@@ -180,6 +259,85 @@ const toCapture = (r: Row): CaptureRow => ({
 
 export class PostgresRepository implements MemoraRepository {
   constructor(private readonly pool: Pool) {}
+
+  async listCaptures(userId: string) {
+    const r = await this.pool.query('SELECT * FROM capture_sessions WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100', [userId]);
+    return r.rows.map((r: Row) => toCapture(r));
+  }
+  async createNote(userId: string, content: string) {
+    const db = await this.pool.connect();
+    const id = randomUUID(), sessionId = randomUUID(), segmentId = randomUUID();
+    try {
+      await db.query('BEGIN');
+      await db.query('INSERT INTO users(id) VALUES ($1) ON CONFLICT DO NOTHING', [userId]);
+      await db.query("WITH consent AS (INSERT INTO consents(user_id,purpose,policy_version) VALUES ($2,'capture','note-v1') RETURNING id) INSERT INTO capture_sessions(id,user_id,source,status,locale,consent_acknowledged_at,consent_id) SELECT $1,$2,'text_note','ready','pt-BR',now(),consent.id FROM consent", [sessionId, userId]);
+      await db.query('INSERT INTO transcript_segments(id,session_id,user_id,start_ms,end_ms,text) VALUES ($1,$2,$3,0,0,$4)', [segmentId, sessionId, userId, content]);
+      await db.query("INSERT INTO memories(id,user_id,type,content,confidence,status) VALUES ($1,$2,'semantic',$3,1,'confirmed')", [id, userId, content]);
+      await db.query('INSERT INTO memory_evidence(memory_id,user_id,session_id,segment_id,quote_span) VALUES ($1,$2,$3,$4,$5)', [id, userId, sessionId, segmentId, content]);
+      await db.query('COMMIT');
+    } catch (e) { await db.query('ROLLBACK'); throw e; } finally { db.release(); }
+    return (await this.listMemories(userId)).find((m) => m.id === id)!;
+  }
+  async updateMemory(userId: string, id: string, content: string, version: number) {
+    const db = await this.pool.connect();
+    try {
+      await db.query('BEGIN');
+      const changed = await db.query("UPDATE memories SET content=$3,version=version+1,status='confirmed',updated_at=now() WHERE id=$1 AND user_id=$2 AND version=$4 RETURNING id", [id, userId, content, version]);
+      if (!changed.rowCount) { await db.query('ROLLBACK'); return null; }
+      await db.query('DELETE FROM memory_embeddings WHERE memory_id=$1 AND user_id=$2', [id, userId]);
+      await db.query('DELETE FROM tasks WHERE memory_id=$1 AND user_id=$2', [id, userId]);
+      await db.query("INSERT INTO audit_events(actor,operation,target_type,target_id,redacted_metadata) VALUES ($1,'memory.correct','memory',$2,jsonb_build_object('version',$3::integer))", [userId, id, version + 1]);
+      await db.query('COMMIT');
+    } catch (e) { await db.query('ROLLBACK'); throw e; } finally { db.release(); }
+    return (await this.listMemories(userId)).find((m) => m.id === id) ?? null;
+  }
+  async deleteMemory(userId: string, id: string) {
+    const db = await this.pool.connect();
+    try {
+      await db.query('BEGIN');
+      const notes = await db.query("SELECT c.id FROM capture_sessions c JOIN memory_evidence e ON e.session_id=c.id AND e.user_id=c.user_id WHERE e.memory_id=$1 AND c.user_id=$2 AND c.source='text_note'", [id, userId]);
+      const r = await db.query('DELETE FROM memories WHERE id=$1 AND user_id=$2', [id, userId]);
+      for (const n of notes.rows as { id: string }[]) await db.query('DELETE FROM capture_sessions WHERE id=$1 AND user_id=$2 AND NOT EXISTS (SELECT 1 FROM memory_evidence WHERE session_id=$1 AND user_id=$2)', [n.id, userId]);
+      await db.query('COMMIT'); return !!r.rowCount;
+    } catch (e) { await db.query('ROLLBACK'); throw e; } finally { db.release(); }
+  }
+  private toTask(r: Row): TaskRow {
+    return { id: r.id as string, userId: r.user_id as string, memoryId: r.memory_id as string, title: r.title as string, done: r.done as boolean, dueAt: r.due_at as Date | null, createdAt: r.created_at as Date };
+  }
+  async listTasks(userId: string) {
+    return (await this.pool.query('SELECT * FROM tasks WHERE user_id=$1 ORDER BY created_at DESC', [userId])).rows.map((r: Row) => this.toTask(r));
+  }
+  async confirmTask(userId: string, memoryId: string) {
+    const r = await this.pool.query("INSERT INTO tasks(user_id,memory_id,title) SELECT user_id,id,content FROM memories WHERE id=$1 AND user_id=$2 AND status<>'hidden' ON CONFLICT(user_id,memory_id) DO UPDATE SET memory_id=EXCLUDED.memory_id RETURNING *", [memoryId, userId]);
+    return r.rows[0] ? this.toTask(r.rows[0] as Row) : null;
+  }
+  async updateTask(userId: string, id: string, patch: { done?: boolean; dueAt?: Date | null }) {
+    const r = await this.pool.query('UPDATE tasks SET done=COALESCE($3,done),due_at=CASE WHEN $4 THEN $5::timestamptz ELSE due_at END WHERE id=$1 AND user_id=$2 RETURNING *', [id, userId, patch.done ?? null, patch.dueAt !== undefined, patch.dueAt ?? null]);
+    return r.rows[0] ? this.toTask(r.rows[0] as Row) : null;
+  }
+  async commitCapture(userId: string, id: string, result: CaptureResult) {
+    const db = await this.pool.connect();
+    try {
+      await db.query('BEGIN');
+      const c = await db.query('SELECT status FROM capture_sessions WHERE id=$1 AND user_id=$2 FOR UPDATE', [id, userId]);
+      if (!c.rows[0]) throw new Error('capture not found');
+      if ((c.rows[0] as Row).status === 'ready') { await db.query('COMMIT'); return; }
+      const segmentIds: string[] = [];
+      for (const s of result.segments) {
+        const segmentId = randomUUID(); segmentIds.push(segmentId);
+        await db.query('INSERT INTO transcript_segments(id,session_id,user_id,start_ms,end_ms,text) VALUES ($1,$2,$3,$4,$5,$6)', [segmentId, id, userId, s.startMs, s.endMs, s.text]);
+      }
+      for (const m of result.memories) {
+        const s = result.segments[m.segmentIndex], segmentId = segmentIds[m.segmentIndex];
+        if (!s || !segmentId) throw new Error('invalid segment');
+        const memoryId = randomUUID();
+        await db.query('INSERT INTO memories(id,user_id,type,content,confidence) VALUES ($1,$2,$3,$4,$5)', [memoryId, userId, m.type, m.content, m.confidence]);
+        await db.query('INSERT INTO memory_evidence(memory_id,user_id,session_id,segment_id,quote_span) VALUES ($1,$2,$3,$4,$5)', [memoryId, userId, id, segmentId, s.text]);
+      }
+      await db.query("UPDATE capture_sessions SET status='ready',updated_at=now() WHERE id=$1 AND user_id=$2", [id, userId]);
+      await db.query('COMMIT');
+    } catch (e) { await db.query('ROLLBACK'); throw e; } finally { db.release(); }
+  }
 
   async ensureUser(userId: string) {
     await this.pool.query('INSERT INTO users(id) VALUES ($1) ON CONFLICT (id) DO NOTHING', [userId]);
@@ -232,7 +390,7 @@ export class PostgresRepository implements MemoraRepository {
   }
   async setCaptureStatus(userId: string, id: string, status: CaptureStatus) {
     await this.pool.query(
-      'UPDATE capture_sessions SET status=$3, updated_at=now() WHERE id=$1 AND user_id=$2',
+      "UPDATE capture_sessions SET status=$3, updated_at=now() WHERE id=$1 AND user_id=$2 AND status <> 'ready'",
       [id, userId, status],
     );
   }
@@ -304,6 +462,7 @@ export class PostgresRepository implements MemoraRepository {
       confidence: Number(r.confidence),
       status: r.status as MemoryRow['status'],
       createdAt: r.created_at as Date,
+      version: Number(r.version),
       evidence: ev.rows
         .filter((e: Row) => e.memory_id === r.id)
         .map((e: Row) => ({
@@ -320,7 +479,7 @@ export class PostgresRepository implements MemoraRepository {
   async searchMemories(userId: string, query: string, limit: number) {
     const r = await this.pool.query(
       `SELECT *, ts_rank(to_tsvector('portuguese', content), q) AS rank
-       FROM memories, plainto_tsquery('portuguese', $2) q
+       FROM memories, (SELECT regexp_replace(plainto_tsquery('portuguese', $2)::text, ' & ', ' | ', 'g')::tsquery AS q) query
        WHERE user_id=$1 AND status <> 'hidden' AND to_tsvector('portuguese', content) @@ q
        ORDER BY rank DESC LIMIT $3`,
       [userId, query, limit],

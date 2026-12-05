@@ -15,8 +15,9 @@ export class MockSttProvider implements SttProvider {
   readonly id = 'mock';
   readonly version = '1';
   async transcribe(input: { audio: Uint8Array }) {
-    const sentences = new TextDecoder('utf-8', { fatal: false })
-      .decode(input.audio)
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(input.audio);
+    if ([...text].some((ch) => { const cp = ch.codePointAt(0)!; return (cp >= 0x00 && cp <= 0x08) || cp === 0x0b || cp === 0x0c || (cp >= 0x0e && cp <= 0x1f); })) throw new Error('mock_stt_requires_text_fixture');
+    const sentences = text
       .split(/(?<=[.!?])\s+/)
       .map((s) => s.trim())
       .filter(Boolean);

@@ -40,6 +40,39 @@ function suite(name: string, make: () => Promise<MemoraRepository>) {
       expect(await repo.listSegments('user-a', c.id)).toEqual([]);
       expect((await repo.listMemories('user-a')).filter((m) => m.content.includes('Duna'))).toEqual([]);
     });
+    it('notas, versões e tarefas preservam isolamento e removem derivados', async () => {
+      const m = await repo.createNote('user-a', 'Minha anotação para comprar pão.');
+      expect(await repo.updateMemory('user-b', m.id, 'outra conta', 1)).toBeNull();
+      expect(await repo.confirmTask('user-b', m.id)).toBeNull();
+      const task = await repo.confirmTask('user-a', m.id);
+      expect(task).not.toBeNull();
+      expect((await repo.confirmTask('user-a', m.id))?.id).toBe(task!.id);
+      expect(await repo.updateTask('user-b', task!.id, { done: true })).toBeNull();
+      expect((await repo.updateMemory('user-a', m.id, 'Comprar café.', 1))?.version).toBe(2);
+      expect(await repo.updateMemory('user-a', m.id, 'edição obsoleta', 1)).toBeNull();
+      expect((await repo.listTasks('user-a')).find((t) => t.id === task!.id)).toBeUndefined();
+      expect(await repo.deleteMemory('user-b', m.id)).toBe(false);
+      expect(await repo.deleteMemory('user-a', m.id)).toBe(true);
+      expect(await repo.getCapture('user-a', m.evidence[0]!.sessionId)).toBeNull();
+    });
+    it('publicação atômica tolera reentrega e exclusão durante processamento', async () => {
+      const c = await repo.createCapture('user-a', { source: 'audio_session', locale: 'pt-BR', consentPolicyVersion: 'v1' });
+      const data = { segments: [{ startMs: 100, endMs: 500, text: 'Tarefa nova' }], memories: [{ type: 'task' as const, content: 'Tarefa nova', confidence: 0.5, segmentIndex: 0 }] };
+      await Promise.all([repo.commitCapture('user-a', c.id, data), repo.commitCapture('user-a', c.id, data)]);
+      expect(await repo.listSegments('user-a', c.id)).toHaveLength(1);
+      expect((await repo.listMemories('user-a')).filter((m) => m.evidence.some((e) => e.sessionId === c.id))).toHaveLength(1);
+      await repo.deleteCapture('user-a', c.id);
+      await expect(repo.commitCapture('user-a', c.id, data)).rejects.toThrow();
+      expect(await repo.listSegments('user-a', c.id)).toEqual([]);
+    });
+    it('excluir uma memória preserva fonte textual ainda compartilhada', async () => {
+      const note = await repo.createNote('user-a', 'Fonte compartilhada.');
+      const [other] = await repo.addMemories('user-a', [{ type: 'semantic', content: 'Fonte compartilhada.', confidence: 1, evidence: note.evidence }]);
+      await repo.deleteMemory('user-a', note.id);
+      expect(await repo.getCapture('user-a', note.evidence[0]!.sessionId)).not.toBeNull();
+      await repo.deleteMemory('user-a', other!.id);
+      expect(await repo.getCapture('user-a', note.evidence[0]!.sessionId)).toBeNull();
+    });
   });
 }
 
